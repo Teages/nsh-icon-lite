@@ -1,0 +1,5 @@
+node_modules
+.nsh/
+.DS_Store
+*.log*
+*.env*

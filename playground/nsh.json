@@ -1,0 +1,11 @@
+{
+  "name": "nsh-icon-lite-playground",
+  "id": "com.example.nshiconliteplayground",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-icon-lite": {
+      "path": ".."
+    }
+  }
+}

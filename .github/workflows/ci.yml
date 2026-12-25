@@ -1,0 +1,85 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # `pnpm install` runs `prepare`, which is `nsh check playground`.
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+
+  nshm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # A TSX nshm needs no Rust toolchain, and neither does this job: its TSX is
+      # type checked where it runs, in an app that imports it.
+      - name: Check and build the nshm in an app
+        run: |
+          nsh init "$RUNNER_TEMP/app" --template ts --name nshm-check
+          cd "$RUNNER_TEMP/app"
+          nsh add --path "$GITHUB_WORKSPACE"
+          cat > App.tsx <<'EOF'
+          import { mount, Text, View } from "nsh";
+          import { Icon } from "nsh-icon-lite";
+
+          // An icon of an Iconify set, as `@iconify-icons/material-symbols/home` exports it.
+          const home = {
+            body: '<path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>',
+            width: 24,
+            height: 24,
+          };
+
+          function App() {
+            return (
+              <View class="flex-1 flex-row items-center justify-center gap-2 bg-background">
+                <Icon icon={home} class="text-foreground" />
+                <Text class="text-sm text-foreground">nsh-icon-lite</Text>
+              </View>
+            );
+          }
+
+          mount(App);
+          EOF
+          nsh check
+          nsh build
+
+  playground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The app in the repository, from the clean checkout it is committed in.
+      - name: Check, build and test the playground
+        run: |
+          cd playground
+          nsh check
+          nsh build
+          nsh test

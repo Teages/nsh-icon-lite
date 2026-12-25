@@ -1,0 +1,32 @@
+{
+  "name": "nsh-icon-lite",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "SVG icons for NSH apps, drawn by a Canvas from the SVG itself with an Image fallback: a pure TSX nshm with no Rust",
+  "author": "Teages",
+  "license": "MIT",
+  "scripts": {
+    "prepare": "nsh check playground",
+    "lint": "eslint",
+    "fmt": "eslint --fix",
+    "check": "cd playground && nsh check",
+    "build": "cd playground && nsh build",
+    "test": "cd playground && nsh test"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.26.0",
+      "onFail": "download"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^26",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^10.0.0",
+    "eslint": "^10.13.0"
+  }
+}
