@@ -105,8 +105,10 @@ export function drawVectorIcon(
   cx.save()
   const base = fitViewBox(viewBox, aspectRatio, width, height)
   // As an <svg> does, the icon shows within its viewBox: what leaves it is cut off.
+  // The box is in user units, wherever its corner is, so it is drawn through the transform.
+  cx.setTransform(base[0], base[1], base[2], base[3], base[4], base[5])
   cx.beginPath()
-  cx.rect(base[4], base[5], viewBox.width * base[0], viewBox.height * base[3])
+  cx.rect(viewBox.x, viewBox.y, viewBox.width, viewBox.height)
   cx.clip()
   for (const command of commands) {
     const m = command.transform === undefined

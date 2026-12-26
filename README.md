@@ -63,15 +63,20 @@ The color is the text color: tint an icon with a `text-*` class on it or on a vi
 
 ## What the Canvas draws
 
-An SVG of plain shapes: `<svg>` (`viewBox`, `preserveAspectRatio`), `<g>`, `<path>`, `<rect>` (rounded, with elliptical corners too),
-`<circle>`, `<ellipse>`, `<line>`, `<polyline>` and `<polygon>`, with their `transform`s, the inherited presentation attributes and inline
-`style` (`fill`, `fill-rule`, `fill-opacity`, the `stroke-*` properties, `opacity`, `color`, `display`, `visibility`). `<title>`, `<desc>` and
-`<metadata>` are ignored. Of the Iconify sets checked (`@iconify-json` 1.2.x), every icon of Lucide, Remix Icon and Simple Icons draws on the
-Canvas, as do 6018 of Tabler's 6021 and 2679 of Carbon's 2688; the rest hold a `<defs>`.
+An SVG of plain shapes: `<svg>` (`viewBox` wherever its corner is, `preserveAspectRatio`), `<g>`, `<path>`, `<rect>` (rounded, with elliptical
+corners too), `<circle>`, `<ellipse>`, `<line>`, `<polyline>` and `<polygon>`, with their `transform`s, the inherited presentation attributes and
+inline `style` (`fill`, `fill-rule`, `fill-opacity`, the `stroke-*` properties, `opacity`, `color`, `display`, `visibility`). `<title>`, `<desc>` and
+`<metadata>` are ignored. `opacity` on a `<g>` reaches each shape in it, as the Canvas has no layer for a group: where shapes of one translucent
+group overlap, the overlap is a little darker than an `<svg>` renderer shows it. Of the 19 Iconify sets checked (`@iconify-json` 1.2.x, 74 944
+icons), 68 339 draw on the Canvas: every icon of Material Symbols, Lucide, Heroicons Outline, Phosphor, MDI, Remix Icon, Simple Icons and File
+Icons, 7074 of Tabler's 7077 and 2780 of Carbon's 2789 (the rest hold a `<defs>`). The sets that mostly do not are the emoji and logo sets, which
+paint with gradients, masks and filters: Fluent Emoji, Noto, Logos and VS Code Icons.
 
 Everything else falls back to `<Image>`: `<defs>`, gradients, `<use>`, `<clipPath>`, `<mask>`, `<filter>`, `<pattern>`, `<style>`, `<text>`,
-animation, `url(#…)` paints, `vector-effect`, a nested `<svg>`, or malformed XML. The image is contained in the icon's box and tinted with
-the text color when the SVG paints with `currentColor` and no other color. Each icon is reported once per reason in the console:
+animation, `url(#…)` paints, `vector-effect`, a nested `<svg>`, or malformed XML. The document `<Image>` gets says its namespaces: the SVG one,
+and XLink's when the markup names by `xlink:` (as the `noto` and `logos` bodies do) without declaring it. The image is contained in the icon's box
+and tinted with the text color when the SVG paints with `currentColor` and no other color: what a `<mask>` or `<clipPath>` holds does not count, as
+it only says where to cut. Each icon is reported once per reason in the console:
 
 ```text
 warn [nsh-icon-lite] unsupported element <defs>. The icon is drawn by <Image> from its SVG instead of a <Canvas>. Use native-shell/nsh-icon for full native vector SVG rendering, or call setFallbackWarning(false) to silence this.
@@ -91,8 +96,9 @@ For any SVG rendered natively as vectors, gradients and filters included, use `n
 
 `resolveIcon(icon)` is what `<Icon>` calls, cached per SVG document. It returns `mode: 'canvas'` with the `VectorIcon` the Canvas replays
 (`viewBox`, `aspectRatio`, and a `VectorDrawCommand` per shape with its transform, paints and stroke), or `mode: 'image'` with the canonical
-SVG, the `reason`, a `warningKey` per icon and reason, and `monochromeCurrentColor`. `iconifyToSvg(icon)` builds an Iconify icon's SVG
-document, with its rotation and flips as a transform group; `decodeSvgDataUri(uri)` decodes a `data:image/svg+xml` URI.
+SVG (the document `<Image>` shows: no prolog, its namespaces made explicit), the `reason`, a `warningKey` per icon and reason, and
+`monochromeCurrentColor`. `iconifyToSvg(icon)` builds an Iconify icon's SVG document, with its rotation and flips as a transform group;
+`decodeSvgDataUri(uri)` decodes a `data:image/svg+xml` URI.
 
 ## Layout
 
@@ -104,22 +110,35 @@ src/canvas-renderer.ts       drawVectorIcon: the commands on a CanvasRenderingCo
 src/fallback.ts              the warnings, the stroke-width rewrite and the data: URI
 src/types.ts                 the props, the Iconify icon and the draw commands
 playground/                  a TSX app showing each kind of icon, wired to this package by path
+tests/                       the test suite, a TSX app of its own, wired to this package by path the same way
+tests/App.tsx                the suite's app entry: `nsh check tests` and `nsh test tests` need one, and no test opens it
+tests/helpers.ts             what the suites share: the resolve helpers, the layout-tree lookups, the picture a target that draws takes
+tests/parser.test.tsx        the SVG subset: Iconify icons, data: URIs, shapes, transforms, inheritance, viewBox, and what falls back
+tests/fallback.test.tsx      the warnings, the stroke-width rewrite and the data: URI of the <Image> fallback
+tests/icon.test.tsx          the mounted <Icon>, in tests/fixtures/IconApp.tsx
+tests/playground.test.tsx    the playground, opened from the suite
+tests/corpus-common.test.tsx real icons of the common sets, mounted in tests/fixtures/CorpusApp.tsx
+tests/corpus-tricky*.test.tsx the tricky ones: syntax, boxes, transforms, colors, what is beyond the Canvas, malformed input
+tests/fixtures/              the corpora as data (corpus-*.ts) and the apps the suites open, each an app of its own
 ```
 
 ## Check and build
 
-The TSX is checked where it runs, in an app: `playground/` is that app. There is no Rust to build, and no step before `nsh check`.
+The TSX is checked where it runs, in an app: `playground/` is that app, and so is `tests/`. There is no Rust to build, and no step before
+`nsh check`.
 
 ```sh
-cd playground
-nsh check      # the only type check, of the app and this nshm's TSX
-nsh build      # bundles the app and this nshm's TSX into .nsh/out
-nsh test       # App.test.tsx: the parser, the warnings, and the app mounted headless
-nsh run        # shows it on this machine, with hot updates on save
+nsh check playground           # the type check, of the playground app and this nshm's TSX
+nsh check tests                # the same, of the test suite, which imports this nshm by path
+cd playground && nsh build     # bundles the app and this nshm's TSX into .nsh/out
+nsh test tests                 # the whole suite, headless: the parser, the component, and every corpus icon mounted
+nsh test tests --target macos  # the same on the macOS host, where the pixels are read too
+cd playground && nsh run       # shows the playground on this machine, with hot updates on save
 ```
 
-CI does the same from a clean checkout, and installs the package into a fresh `nsh init --template ts` app outside the repository
-(`nsh add --path …`) with no Rust toolchain on the runner, which proves it needs none.
+CI does the same from a clean checkout: `nsh check` and `nsh build` in `playground/`, `nsh check tests && nsh test tests` in the suite, with no
+Rust toolchain on the runner. It also installs the package into a fresh `nsh init --template ts` app outside the repository
+(`nsh add --path …`), which proves it needs none.
 
 ## Lint
 
@@ -127,8 +146,8 @@ The TSX is linted with ESLint and `@antfu/eslint-config`'s flat config (`eslint.
 too: the code blocks in this README, `nsh.json`, `package.json` and the workflow.
 
 ```sh
-pnpm install   # once; its `prepare` step is `nsh check playground`, so it needs nsh
-pnpm lint      # src/, playground/, and the rest
+pnpm install   # once; its `prepare` step is `nsh check playground && nsh check tests`, so it needs nsh
+pnpm lint      # src/, playground/, tests/, and the rest
 pnpm fmt       # the same, fixing what it can
 ```
 
@@ -140,7 +159,7 @@ CI runs `pnpm install --frozen-lockfile` and `pnpm lint` with the Node and pnpm 
 `playground/` is this nshm's development app: a TSX app made with `nsh init playground --template ts`, whose `App.tsx` draws an Iconify
 object at the default 16pt, with a `size`, with `class="w-8 h-8 text-primary"`, a stroked Lucide SVG at two stroke widths, an SVG mixing
 `currentColor` with a color, `data:image/svg+xml` URIs (percent-encoded and base64), and a gradient that `<Image>` draws, with a button that
-switches the fallback warnings off and on. Its `App.test.tsx` covers the parser and the warnings, then opens the app.
+switches the fallback warnings off and on. The suite opens it as well (`tests/playground.test.tsx`), so it stays exercised.
 
 No setup step is needed, and none is hidden in a local file: `playground/nsh.json` lists `{ "nsh-icon-lite": { "path": ".." } }` and
 `playground/nsh.lock` pins the same `"path": ".."`, both committed. A path is recorded as it was given and read relative to the app's
@@ -148,6 +167,33 @@ No setup step is needed, and none is hidden in a local file: `playground/nsh.jso
 it again; commit `playground/nsh.lock` with it.
 
 `nsh` writes the playground's generated files to `playground/.nsh/`, which is ignored.
+
+## Tests
+
+`tests/` is the suite, a TSX app of its own made the same way (`nsh init tests --template ts`). `tests/nsh.json` lists the same
+`{ "nsh-icon-lite": { "path": ".." } }` and `tests/nsh.lock` pins the same `"path": ".."`, both committed, so the tests import the real
+`'nsh-icon-lite'` package boundary, never `../src`. It needs nothing but nsh: no Rust, no Node package, no network. `nsh` writes its generated
+files to `tests/.nsh/`, which is ignored.
+
+- `parser.test.tsx` and `fallback.test.tsx`: the SVG subset the Canvas draws, read command by command (shapes, transforms, paints and their
+  inheritance, `viewBox` and `preserveAspectRatio`, Iconify flips and turns, `data:` URIs), every reason an icon falls back to `<Image>` for, the
+  warnings, and the stroke-width rewrite.
+- `icon.test.tsx`: the mounted `<Icon>` in `tests/fixtures/IconApp.tsx`: its 16pt default, the `size`, `class` and `style` overrides, the Canvas
+  and the `<Image>`, the accessibility label, and an `icon` prop that swaps between the two at run time.
+- `corpus-common.test.tsx`: 55 real icons sampled verbatim from pinned releases of Material Symbols, Lucide, Heroicons, Tabler, Phosphor (regular
+  and duotone), Remix Icon and Simple Icons, as Iconify objects, raw `<svg>` files and `data:` URIs (`tests/fixtures/corpus-common.ts`). Each
+  resolves to the Canvas with the properties its source gives it, and mounts in `tests/fixtures/CorpusApp.tsx`.
+- `corpus-tricky.test.tsx`: the gnarly cases. Path data as icon sets write it in their rare moments (arc flags run into the coordinates,
+  exponents, implicit repeats); holes by `evenodd`; boxes off the origin and off the square; transforms five deep; every color syntax; and what is
+  beyond the Canvas (masks, clip paths, gradients, filters, `<use>`, patterns, CSS, text, animation), with the input that is no icon at all.
+  Every one is mounted, on the Canvas or as an `<Image>` (`tests/fixtures/TrickyApp.tsx`); the real-world half is sampled from upstream sets the
+  way the common corpus is (`tests/fixtures/corpus-tricky-real.ts`).
+
+On a target that draws, the pixels are read too: `nsh test tests --target macos` renders each corpus app with Core Graphics and checks every
+icon's picture, point by point where the math says (a hole by `evenodd`, a box letterboxed by `meet` and cropped by `slice`, dashes and their
+offset, eight color syntaxes, a tinted mask). That is where the tricky corpus earned its name: it found a `viewBox` off the origin clipped away, a
+mask's own colors keeping an icon from the text color, and a document naming by `xlink:` without saying where the name is from, which the renderer
+rejected. Headless, the same tests mount every icon and run native `Path2D` on every path, and leave the pixels to a target that draws.
 
 ## Versions
 

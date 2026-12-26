@@ -26,6 +26,7 @@ import type {
 
 const IDENTITY: Matrix2D = [1, 0, 0, 1, 0, 0]
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
+const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink'
 
 /** The most icons the resolve cache keeps; the least recently used leave first. */
 const CACHE_LIMIT = 512
@@ -35,8 +36,10 @@ const cache = new Map<string, IconResolveResult>()
 /**
  * An Iconify icon object as a complete SVG document: its box as the
  * `viewBox`, its rotation and flips as a transform group, as `@iconify/utils`'
- * `iconToSVG` builds them. Missing fields take Iconify's icon defaults (a
- * 16×16 box at 0,0).
+ * `iconToSVG` builds them, and the XLink namespace declared when the body
+ * refers by `xlink:` (as the `noto` and `logos` sets do) without saying where
+ * the name is from, which a renderer needs to follow the reference. Missing
+ * fields take Iconify's icon defaults (a 16×16 box at 0,0).
  */
 export function iconifyToSvg(icon: IconifyIcon): string {
   let left = icon.left ?? 0
@@ -75,7 +78,10 @@ export function iconifyToSvg(icon: IconifyIcon): string {
   const body = transforms.length > 0
     ? `<g transform="${transforms.join(' ')}">${icon.body}</g>`
     : icon.body
-  return `<svg xmlns="${SVG_NAMESPACE}" viewBox="${left} ${top} ${width} ${height}">${body}</svg>`
+  const xlink = /\bxlink:/.test(body)
+    ? ` xmlns:xlink="${XLINK_NAMESPACE}"`
+    : ''
+  return `<svg xmlns="${SVG_NAMESPACE}" viewBox="${left} ${top} ${width} ${height}"${xlink}>${body}</svg>`
 }
 
 /**
@@ -155,7 +161,7 @@ function isIconifyIcon(input: unknown): input is IconifyIcon {
 /**
  * The SVG document an icon input names, as the cache keys by and the `<Image>`
  * fallback draws: an Iconify icon wrapped in an `<svg>`, a `data:` URI
- * decoded, markup without its prolog and with the SVG namespace made
+ * decoded, markup without its prolog and with the namespaces it needs made
  * explicit. A `data:` URI that cannot be decoded is kept as it is.
  */
 function canonicalSvg(input: IconInput): string {
@@ -173,12 +179,12 @@ function canonicalSvg(input: IconInput): string {
   return canonicalMarkup(text)
 }
 
-/** Markup without its prolog and with the SVG namespace made explicit. */
+/** Markup without its prolog and with the namespaces it needs made explicit. */
 function canonicalMarkup(text: string): string {
   const stripped = stripMarkup(text)
   return stripped === null
     ? text.trim()
-    : ensureXmlns(stripped.trim())
+    : ensureNamespaces(stripped.trim())
 }
 
 /**
@@ -290,8 +296,13 @@ export function tagEnd(text: string, from: number): number {
   return -1
 }
 
-/** `xmlns` added to the root `<svg>` when it has none, for renderers that need it. */
-function ensureXmlns(markup: string): string {
+/**
+ * The namespaces the root `<svg>` needs for renderers that read it as XML:
+ * its own when it has none (right after the name, as it is usually written),
+ * and XLink's when the markup names by `xlink:` (as `<use xlink:href>`)
+ * without saying where the name is from (at the end of the tag).
+ */
+function ensureNamespaces(markup: string): string {
   if (!/^<svg[\s/>]/.test(markup)) {
     return markup
   }
@@ -299,10 +310,44 @@ function ensureXmlns(markup: string): string {
   if (end < 0) {
     return markup
   }
-  if (/\sxmlns\s*=/i.test(markup.slice(0, end))) {
-    return markup
+  const root = markup.slice(0, end)
+  const withSvgNamespace = /\sxmlns\s*=/.test(root)
+    ? markup
+    : `<svg xmlns="${SVG_NAMESPACE}"${markup.slice(4)}`
+  if (!/\bxlink:/.test(markup) || /\sxmlns:xlink\s*=/.test(root)) {
+    return withSvgNamespace
   }
-  return `<svg xmlns="${SVG_NAMESPACE}"${markup.slice(4)}`
+  const rootEnd = end + (withSvgNamespace.length - markup.length)
+  const slot = attributeSlot(withSvgNamespace.slice(0, rootEnd))
+  return `${withSvgNamespace.slice(0, slot)} xmlns:xlink="${XLINK_NAMESPACE}"${withSvgNamespace.slice(slot)}`
+}
+
+/**
+ * Where the start tag `root` (through its `>`) takes one more attribute:
+ * before its `/` when it closes itself, else before its `>`. What is quoted
+ * is skipped, so a value that ends in `/` is not read as the tag's own.
+ */
+function attributeSlot(root: string): number {
+  let quote = ''
+  let slot = root.length - 1
+  for (let i = 1; i < root.length - 1; i++) {
+    const c = root[i]
+    if (quote !== '') {
+      if (c === quote) {
+        quote = ''
+      }
+    }
+    else if (c === '"' || c === '\'') {
+      quote = c
+    }
+    else if (c === '/') {
+      slot = i
+    }
+    else if (!/\s/.test(c)) {
+      slot = root.length - 1
+    }
+  }
+  return slot
 }
 
 // --- Values ------------------------------------------------------------------
@@ -443,6 +488,8 @@ interface Style {
   displayed: boolean
   /** The `opacity` of the element and of every one around it, multiplied. */
   opacity: number
+  /** A `paint-order` other than `normal` in effect, inherited; it changes a drawing only where a shape strokes. */
+  paintOrder: string | null
 }
 
 const INITIAL_STYLE: Style = {
@@ -462,6 +509,7 @@ const INITIAL_STYLE: Style = {
   visible: true,
   displayed: true,
   opacity: 1,
+  paintOrder: null,
 }
 
 /** The properties that are both presentation attributes and CSS declarations. */
@@ -526,13 +574,15 @@ const ELEMENT_ATTRIBUTES: Record<string, readonly string[]> = {
 
 /**
  * Attributes that change nothing an icon draws, ignored where they appear:
- * namespaced ones (`inkscape:`, `xml:`), `data-*`, `aria-*` and rendering
- * hints. `clip-rule` only matters with a `clip-path`, which is a fallback.
+ * namespaced ones (`inkscape:`, `xml:`), a `xmlns` said once more on an inner
+ * element, the `enable-background` hint of design tools, `data-*`, `aria-*`
+ * and rendering hints. `clip-rule` only matters with a `clip-path`, which is
+ * a fallback.
  */
-const IGNORED_ATTRIBUTE = /:|^(?:data-|aria-|role$|tabindex$|focusable$|pointer-events$|cursor$|clip-rule$|(?:shape|color|image|text)-rendering$|color-interpolation(?:-filters)?$)/i
+const IGNORED_ATTRIBUTE = /:|^(?:data-|aria-|xmlns$|enable-background$|role$|tabindex$|focusable$|pointer-events$|cursor$|clip-rule$|(?:shape|color|image|text)-rendering$|color-interpolation(?:-filters)?$)/i
 
 /** Style properties that change nothing an icon draws, ignored where they appear. */
-const IGNORED_STYLE_PROPERTY = /^(?:font-|text-|(?:min-|max-)?letter-spacing$|unicode-bidi$|direction$|writing-mode$|(?:dominant|alignment)-baseline$|baseline-shift$|white-space$|pointer-events$|cursor$|(?:shape|color|image|text)-rendering$|color-interpolation(?:-filters)?$|isolation$|overflow$|user-select$|outline(?:-|$)|-(?:webkit|moz|ms|o)-)/i
+const IGNORED_STYLE_PROPERTY = /^(?:font-|text-|enable-background$|(?:min-|max-)?letter-spacing$|unicode-bidi$|direction$|writing-mode$|(?:dominant|alignment)-baseline$|baseline-shift$|white-space$|pointer-events$|cursor$|(?:shape|color|image|text)-rendering$|color-interpolation(?:-filters)?$|isolation$|overflow$|user-select$|outline(?:-|$)|-(?:webkit|moz|ms|o)-)/i
 
 /** Elements that only describe the icon; nothing in them draws. */
 const METADATA_ELEMENTS = new Set(['title', 'desc', 'metadata'])
@@ -575,7 +625,10 @@ function computeStyle(inherited: Style, element: Element): Style {
   const elementAttributes = ELEMENT_ATTRIBUTES[name] ?? []
   for (const attrName in attrs) {
     const value = attrs[attrName]
-    if (PRESENTATION_PROPERTIES.has(attrName)) {
+    if (attrName === 'paint-order') {
+      applyPaintOrder(style, value)
+    }
+    else if (PRESENTATION_PROPERTIES.has(attrName)) {
       applyProperty(style, attrName, value, inherited.opacity)
     }
     else if (!SHARED_ATTRIBUTES.has(attrName) && !elementAttributes.includes(attrName) && !IGNORED_ATTRIBUTE.test(attrName)) {
@@ -594,7 +647,10 @@ function computeStyle(inherited: Style, element: Element): Style {
       }
       const property = declaration.slice(0, colon).trim()
       const lower = property.toLowerCase()
-      if (PRESENTATION_PROPERTIES.has(lower)) {
+      if (lower === 'paint-order') {
+        applyPaintOrder(style, declaration.slice(colon + 1))
+      }
+      else if (PRESENTATION_PROPERTIES.has(lower)) {
         applyProperty(style, lower, declaration.slice(colon + 1), inherited.opacity)
       }
       else if (!IGNORED_STYLE_PROPERTY.test(property)) {
@@ -603,6 +659,35 @@ function computeStyle(inherited: Style, element: Element): Style {
     }
   }
   return style
+}
+
+const PAINTS = new Set(['fill', 'stroke', 'markers'])
+
+/**
+ * A `paint-order`: `normal` orders nothing, and any other order (the paints,
+ * each named once) only matters where a shape strokes, which is looked at
+ * there. What is not an order is a fallback.
+ */
+function applyPaintOrder(style: Style, raw: string): void {
+  const value = raw.trim()
+  const lower = value.toLowerCase()
+  if (lower === 'inherit') {
+    return
+  }
+  const paints = lower.split(/\s+/)
+  if (lower !== 'normal' && (paints.length > PAINTS.size || new Set(paints).size !== paints.length || paints.some(paint => !PAINTS.has(paint)))) {
+    unsupported(`unsupported paint-order "${value}"`)
+  }
+  style.paintOrder = lower === 'normal'
+    ? null
+    : value
+}
+
+/** Whether a shape with this style may draw on the Canvas: a `paint-order` that moves the stroke under the fill is beyond it. */
+function drawsInPaintOrder(style: Style, name: string): void {
+  if (style.paintOrder !== null && style.stroke !== null) {
+    unsupported(`unsupported paint-order "${style.paintOrder}" on <${name}>`)
+  }
 }
 
 function applyProperty(style: Style, name: string, raw: string, inheritedOpacity: number): void {
@@ -902,7 +987,12 @@ function checkPathData(d: string): void {
   const readNumber = (): void => {
     skipSeparators()
     PATH_NUMBER.lastIndex = i
-    if (PATH_NUMBER.exec(d) === null) {
+    const found = PATH_NUMBER.exec(d)
+    if (found === null) {
+      unsupported('invalid path data')
+    }
+    // A number too large to be one is infinite, which no SVG renderer draws: an error, as malformed data is.
+    if (!Number.isFinite(Number(found[0]))) {
       unsupported('invalid path data')
     }
     i = PATH_NUMBER.lastIndex
@@ -1160,6 +1250,7 @@ function parseDocument(svg: string): VectorIcon {
       rootAttrs = element.attrs
     }
     else if (!hidden && style.visible && element.name !== 'g') {
+      drawsInPaintOrder(style, element.name)
       const shape = parseShape(element.name, element.attrs)
       if (shape !== null) {
         emitCommand(shape, style, transform, commands)
@@ -1379,12 +1470,23 @@ const COLOR_ATTRIBUTE = /\s(?:fill|stroke|stop-color|color)\s*=\s*(?:"([^"]*)"|'
 const STYLE_ATTRIBUTE = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
 const COLOR_PROPERTY = /(?:^|;)\s*(?:fill|stroke|stop-color|color)\s*:\s*([^;]*)/gi
 
+/** A `<mask>` or `<clipPath>` that holds nothing, closed in its start tag. */
+const EMPTY_CUTOUT = /<(?:mask|clipPath)\b[^>]*\/>/g
+
+/** A `<mask>` or `<clipPath>` with what it holds: it cuts the icon where its content is, and does not paint it. */
+const CUTOUT = /<(mask|clipPath)\b[^>]*>[\s\S]*?<\/\1\s*>/g
+
 /**
  * Whether an SVG paints with `currentColor` and nothing else, so tinting it
  * with `tintColor: "currentColor"` keeps it right: it holds `currentColor`
- * and no `fill`, `stroke`, `stop-color` or `color` of another color.
+ * and no `fill`, `stroke`, `stop-color` or `color` of another color. What a
+ * `<mask>` or `<clipPath>` holds is not painted but cut out: its colors only
+ * say where. A filter's `flood-color` is not looked at: an icon in the text
+ * color with a shadow of its own is still the text color's icon, which only
+ * the tint shows (untinted, `currentColor` is black).
  */
 function isMonochromeCurrentColor(svg: string): boolean {
+  const painted = svg.replace(EMPTY_CUTOUT, '').replace(CUTOUT, '')
   let currentColor = false
   let other = false
   const classify = (paint: string): void => {
@@ -1399,10 +1501,10 @@ function isMonochromeCurrentColor(svg: string): boolean {
       other = true
     }
   }
-  for (const match of svg.matchAll(COLOR_ATTRIBUTE)) {
+  for (const match of painted.matchAll(COLOR_ATTRIBUTE)) {
     classify(match[1] ?? match[2] ?? match[3] ?? '')
   }
-  for (const match of svg.matchAll(STYLE_ATTRIBUTE)) {
+  for (const match of painted.matchAll(STYLE_ATTRIBUTE)) {
     for (const declaration of (match[1] ?? match[2] ?? '').matchAll(COLOR_PROPERTY)) {
       classify(declaration[1])
     }

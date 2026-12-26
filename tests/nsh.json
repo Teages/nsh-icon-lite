@@ -1,0 +1,11 @@
+{
+  "name": "nsh-icon-lite-tests",
+  "id": "com.example.nshiconlite.tests",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "nsh-icon-lite": {
+      "path": ".."
+    }
+  }
+}

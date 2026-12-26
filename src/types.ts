@@ -127,6 +127,6 @@ export type IconResolveResult
     reason: string
     /** Stable key for deduplicating fallback warnings. */
     warningKey: string
-    /** Whether the SVG uses `currentColor` exclusively (safe to apply `tintColor: "currentColor"`). */
+    /** Whether the SVG uses `currentColor` exclusively (safe to apply `tintColor: "currentColor"`): no paint of another color, as what a `<mask>` or `<clipPath>` holds only says where to cut. */
     monochromeCurrentColor: boolean
   }

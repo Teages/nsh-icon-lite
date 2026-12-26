@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-icon-lite",
+      "version": "0.1.0",
+      "path": "..",
+      "exports": {
+        "nsh-icon-lite": "src/index.tsx"
+      }
+    }
+  ]
+}

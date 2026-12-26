@@ -6,12 +6,12 @@
   "author": "Teages",
   "license": "MIT",
   "scripts": {
-    "prepare": "nsh check playground",
+    "prepare": "nsh check playground && nsh check tests",
     "lint": "eslint",
     "fmt": "eslint --fix",
-    "check": "cd playground && nsh check",
+    "check": "nsh check playground && nsh check tests",
     "build": "cd playground && nsh build",
-    "test": "cd playground && nsh test"
+    "test": "nsh test tests"
   },
   "devEngines": {
     "packageManager": {

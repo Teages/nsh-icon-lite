@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # `pnpm install` runs `prepare`, which is `nsh check playground`.
+      # `pnpm install` runs `prepare`, which is `nsh check playground && nsh check tests`.
       - name: Install nsh
         run: |
           curl -fsSL https://nsh.dev/install.sh | sh
@@ -77,9 +77,24 @@ jobs:
           curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # The app in the repository, from the clean checkout it is committed in.
-      - name: Check, build and test the playground
+      - name: Check and build the playground
         run: |
           cd playground
           nsh check
           nsh build
-          nsh test
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nsh
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The suite is a TSX app of its own that imports this nshm by path (tests/nsh.json and tests/nsh.lock
+      # pin ".."): type checked where it runs, with no Rust toolchain and nothing to build. Headless, it mounts
+      # every corpus icon and executes native Path2D on each path; the pixel checks wait for a target that draws.
+      - name: Check and test
+        run: |
+          nsh check tests
+          nsh test tests

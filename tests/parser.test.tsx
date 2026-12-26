@@ -1,83 +1,15 @@
-import type { IconResolveResult, VectorIcon } from 'nsh-icon-lite'
-import type { LayoutTreeNode } from 'nsh/test'
-import {
-  decodeSvgDataUri,
-  iconifyToSvg,
-  isFallbackWarningEnabled,
-  resetFallbackWarnings,
-  resolveIcon,
-  rewriteStrokeWidth,
-  setFallbackWarning,
-  toSvgDataUri,
-  warnFallbackOnce,
-} from 'nsh-icon-lite'
-import { beforeEach, expect, open, test } from 'nsh/test'
+/**
+ * The SVG parser and resolver: Iconify icons, data: URIs, shapes and paints
+ * (attributes, styles, transforms, currentColor) the Canvas draws, and the
+ * reasons an icon falls back to <Image> instead.
+ */
+import type { IconInput } from 'nsh-icon-lite'
+import { decodeSvgDataUri, iconifyToSvg, resolveIcon } from 'nsh-icon-lite'
+import { expect, test } from 'nsh/test'
+import { DOT, expectMatrix, fallback, SVG, vector } from './helpers'
 
-type Fallback = Extract<IconResolveResult, { mode: 'image' }>
-type IconInput = Parameters<typeof resolveIcon>[0]
-
-const SVG = (body: string, attrs = 'viewBox="0 0 24 24"'): string => `<svg xmlns="http://www.w3.org/2000/svg" ${attrs}>${body}</svg>`
-const DOT = '<path fill="currentColor" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z" />'
 const DEFS = '<defs><linearGradient id="g" /></defs>'
 const GRADIENT = '<defs><linearGradient id="g"><stop offset="0" stop-color="red" /></linearGradient></defs>'
-
-/** What the Canvas draws an SVG as; fails the test when it falls back. */
-function vector(svg: string): VectorIcon {
-  const result = resolveIcon(svg)
-  if (result.mode !== 'canvas') {
-    throw new Error(`expected the Canvas to draw this SVG, but it fell back: ${result.reason}`)
-  }
-  return result.vector
-}
-
-/** What makes an icon fall back to `<Image>`; fails the test when the Canvas draws it. */
-function fallback(input: IconInput): Fallback {
-  const result = resolveIcon(input)
-  if (result.mode !== 'image') {
-    throw new Error('expected this icon to fall back to <Image>, but the Canvas draws it')
-  }
-  return result
-}
-
-function expectMatrix(actual: readonly number[] | undefined, expected: readonly number[]): void {
-  expect(actual).toHaveLength(expected.length)
-  expected.forEach((value, i) => expect(actual![i]).toBeCloseTo(value, 9))
-}
-
-/** The view type of the node with `testID` in a layout tree. */
-function findType(nodes: LayoutTreeNode[], testID: string): string | null {
-  for (const node of nodes) {
-    if (node.testID === testID) {
-      return node.type
-    }
-    const found = findType(node.children, testID)
-    if (found !== null) {
-      return found
-    }
-  }
-  return null
-}
-
-/** What `console.warn` says while `fn` runs. */
-function warningsOf(fn: () => void): string[] {
-  const lines: string[] = []
-  const warn = console.warn
-  console.warn = (...args: unknown[]) => {
-    lines.push(args.map(String).join(' '))
-  }
-  try {
-    fn()
-  }
-  finally {
-    console.warn = warn
-  }
-  return lines
-}
-
-beforeEach(() => {
-  resetFallbackWarnings()
-  setFallbackWarning(true)
-})
 
 // --- Iconify icons ------------------------------------------------------------
 
@@ -474,7 +406,7 @@ test('unsupported paints, attributes and style properties fall back', () => {
   expect(fallback(SVG('<path d="M0 0h1v1z" style="mask:url(#m)" />')).reason).toBe('unsupported style property "mask"')
   expect(fallback(SVG('<path d="M0 0h1v1z" style="mix-blend-mode: multiply" />')).reason).toBe('unsupported style property "mix-blend-mode"')
   expect(fallback(SVG('<path d="M0 0h1v1z" style="transform: rotate(45deg)" />')).reason).toBe('unsupported style property "transform"')
-  expect(fallback(SVG('<path d="M0 0h1v1z" style="paint-order: stroke" />')).reason).toBe('unsupported style property "paint-order"')
+  expect(fallback(SVG('<path d="M0 0h1v1z" stroke="red" style="paint-order: stroke" />')).reason).toBe('unsupported paint-order "stroke" on <path>')
   expect(fallback(SVG('<path d="M0 0h1v1z" style="fill red" />')).reason).toBe('unsupported style "fill red"')
   // An empty declaration is nothing.
   expect(vector(SVG('<path d="M0 0h1v1z" style="fill: red; ;stroke: blue" />')).commands[0].stroke).toBe('blue')
@@ -566,146 +498,4 @@ test('a fallback\'s warning key tells icons and reasons apart', () => {
   expect(first.warningKey).toContain(first.reason)
   // The key is stable from one run to the next.
   expect(first.warningKey).toBe('unsupported element <linearGradient>#1nrkonu')
-})
-
-// --- Warnings -----------------------------------------------------------------
-
-test('a fallback is warned about once, per icon and reason', () => {
-  const first = fallback(SVG(`<linearGradient id="g" />${DOT}`))
-  const otherIcon = fallback(SVG('<linearGradient id="g" /><rect width="1" height="1" />'))
-  const otherReason = fallback(SVG(`<filter id="f" />${DOT}`))
-  const lines = warningsOf(() => {
-    warnFallbackOnce(first.warningKey, first.reason)
-    warnFallbackOnce(first.warningKey, first.reason)
-    warnFallbackOnce(first.warningKey, first.reason)
-  })
-  expect(lines).toHaveLength(1)
-  expect(lines[0]).toContain('[nsh-icon-lite]')
-  expect(lines[0]).toContain(first.reason)
-  expect(lines[0]).toContain('<Image>')
-  expect(lines[0]).toContain('native-shell/nsh-icon')
-  expect(lines[0]).toContain('setFallbackWarning(false)')
-
-  // Another icon, or another reason, is its own warning; the first stays silent.
-  expect(warningsOf(() => warnFallbackOnce(otherIcon.warningKey, otherIcon.reason))).toHaveLength(1)
-  expect(warningsOf(() => warnFallbackOnce(otherReason.warningKey, otherReason.reason))).toHaveLength(1)
-  expect(warningsOf(() => warnFallbackOnce(first.warningKey, first.reason))).toHaveLength(0)
-})
-
-test('warnings can be turned off, and turn back on with every icon new', () => {
-  expect(isFallbackWarningEnabled()).toBe(true)
-  const key = fallback(SVG(`<filter id="f" />${DOT}`)).warningKey
-  expect(warningsOf(() => warnFallbackOnce(key, 'a reason'))).toHaveLength(1)
-
-  setFallbackWarning(false)
-  expect(isFallbackWarningEnabled()).toBe(false)
-  const silent = fallback(SVG(`<mask id="m" />${DOT}`))
-  expect(warningsOf(() => warnFallbackOnce(silent.warningKey, silent.reason))).toHaveLength(0)
-  expect(warningsOf(() => warnFallbackOnce(key, 'a reason'))).toHaveLength(0)
-
-  setFallbackWarning(true)
-  expect(isFallbackWarningEnabled()).toBe(true)
-  // The icon warned about before stays so; one silenced was never warned about.
-  expect(warningsOf(() => warnFallbackOnce(key, 'a reason'))).toHaveLength(0)
-  expect(warningsOf(() => warnFallbackOnce(silent.warningKey, silent.reason))).toHaveLength(1)
-
-  resetFallbackWarnings()
-  expect(warningsOf(() => warnFallbackOnce(key, 'a reason'))).toHaveLength(1)
-})
-
-// --- The component ------------------------------------------------------------
-
-// --- The <Image> fallback ------------------------------------------------------
-
-test('a stroke width is rewritten into the SVG the fallback image shows', () => {
-  const lucide = '<svg xmlns=\'http://www.w3.org/2000/svg\' stroke="currentColor" stroke-width=\'2\'><path d="M0 0"/><path stroke="red" style="fill: none; stroke-width:1.5px"/><g fill="none"/><path stroke="none" stroke-width="3"/></svg>'
-  expect(rewriteStrokeWidth(lucide, 1.5)).toBe(
-    '<svg xmlns=\'http://www.w3.org/2000/svg\' stroke="currentColor" stroke-width="1.5"><path d="M0 0"/><path stroke="red" style="fill: none; stroke-width:1.5"/><g fill="none"/><path stroke="none" stroke-width="1.5"/></svg>',
-  )
-  // An element that strokes without a width of its own is given one; what does not stroke is left alone.
-  expect(rewriteStrokeWidth('<svg fill="none"><g stroke="#000"><path stroke-width="1"/><path fill="red"/><path/></g></svg>', 3)).toBe(
-    '<svg fill="none"><g stroke="#000" stroke-width="3"><path stroke-width="3"/><path fill="red"/><path/></g></svg>',
-  )
-  expect(rewriteStrokeWidth('<svg><path style="stroke: blue"/></svg>', 2.5)).toBe('<svg><path style="stroke: blue" stroke-width="2.5"/></svg>')
-  // Nothing to change gives the same string; a width that is not a positive number changes nothing.
-  const plain = SVG(DOT)
-  expect(rewriteStrokeWidth(plain, 2)).toBe(plain)
-  const stroked = SVG('<path d="M0 0h1v1z" fill="none" stroke="red" stroke-width="2" />')
-  expect(rewriteStrokeWidth(stroked, 2)).toBe(stroked)
-  expect(rewriteStrokeWidth(stroked, 0)).toBe(stroked)
-  expect(rewriteStrokeWidth(stroked, Number.NaN)).toBe(stroked)
-  expect(rewriteStrokeWidth(stroked, -1)).toBe(stroked)
-})
-
-test('an SVG becomes the data: URI an image shows', () => {
-  const uri = toSvgDataUri(SVG(DOT))
-  expect(uri.startsWith('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22')).toBe(true)
-  expect(decodeSvgDataUri(uri)).toBe(SVG(DOT))
-})
-
-// The app runs on an engine of its own: the warnings it emits are its own, as a user's app's would be.
-
-test('the app draws icons by the Canvas and by Image', async () => {
-  const app = await open('./App.tsx')
-  expect(app.texts()).toContain('nsh-icon-lite playground')
-
-  // The default size is 16pt, from the classes.
-  expect(app.layout('id:icon-default')).toMatchObject({ width: 16, height: 16 })
-  // An explicit size, and classes that override the default ones.
-  expect(app.layout('id:icon-labeled')).toMatchObject({ width: 28, height: 28 })
-  expect(app.layout('id:icon-primary')).toMatchObject({ width: 32, height: 32 })
-  expect(app.layout('id:icon-size-6')).toMatchObject({ width: 24, height: 24 })
-  expect(app.layout('id:icon-flag')).toMatchObject({ width: 40, height: 40 })
-
-  // Plain shapes, Iconify objects, data: URIs and stroked icons: a canvas each.
-  const tree = app.layoutTree()
-  for (const id of [
-    'icon-default',
-    'icon-labeled',
-    'icon-primary',
-    'icon-size-6',
-    'icon-house-thin',
-    'icon-house-bold',
-    'icon-flag',
-    'icon-data-percent',
-    'icon-data-base64',
-  ]) {
-    expect(findType(tree, id)).toBe('canvas')
-  }
-  // The gradient is beyond the Canvas: an image, in its box, without a crash.
-  expect(findType(tree, 'icon-gradient')).toBe('image')
-  expect(app.layout('id:icon-gradient')).toMatchObject({ width: 40, height: 40 })
-  expect(app.shows('id:icon-gradient')).toBe(true)
-})
-
-test('a labeled icon is an image to screen readers, a decorative one is hidden', async () => {
-  const app = await open('./App.tsx')
-  expect(app.accessibility('id:icon-labeled')).toMatchObject({ role: 'image', label: 'Home' })
-  // Without a label, the icon is hidden from assistive technologies.
-  expect(app.accessibility('id:icon-default')).toBeNull()
-  const images = JSON.stringify(app.accessibility())
-  expect(images).toContain('"label":"Home"')
-  expect(images).not.toContain('"label":""')
-})
-
-test('the fallback warnings can be switched off and on in the app', async () => {
-  const app = await open('./App.tsx')
-  expect(app.texts('id:toggle-warnings')).toEqual(['Fallback warnings: on'])
-  await app.press('id:toggle-warnings')
-  expect(app.texts('id:toggle-warnings')).toEqual(['Fallback warnings: off'])
-  await app.press('id:toggle-warnings')
-  expect(app.texts('id:toggle-warnings')).toEqual(['Fallback warnings: on'])
-  await app.press('id:toggle-warnings')
-  expect(app.texts('id:toggle-warnings')).toEqual(['Fallback warnings: off'])
-})
-
-test('an icon prop that changes moves the icon between the Canvas and Image', async () => {
-  const app = await open('./App.tsx')
-  expect(findType(app.layoutTree(), 'icon-switch')).toBe('canvas')
-  await app.press('id:toggle-icon')
-  expect(app.texts('id:toggle-icon')).toEqual(['Gradient'])
-  expect(findType(app.layoutTree(), 'icon-switch')).toBe('image')
-  expect(app.layout('id:icon-switch')).toMatchObject({ width: 32, height: 32 })
-  await app.press('id:toggle-icon')
-  expect(findType(app.layoutTree(), 'icon-switch')).toBe('canvas')
 })
