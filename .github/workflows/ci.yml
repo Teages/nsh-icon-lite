@@ -1,41 +1,59 @@
-name: ci
+name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # `pnpm install` runs `prepare`, which is `nsh check playground && nsh check tests`.
-      - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - uses: pnpm/action-setup@v4
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: '0.11'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 12.26.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26
+          node-version: 26.15.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
 
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: '0.11'
+      # The app in the repository, from the clean checkout it is committed in.
+      - run: nsh check playground
+      - run: cd playground && nsh build
+      # The suite is a TSX app of its own that imports this nshm by path (tests/nsh.json and tests/nsh.lock
+      # pin ".."): type checked where it runs, with no Rust toolchain and nothing to build.
+      - run: nsh check tests
+      - run: nsh test tests
+
   nshm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
+        with:
+          version: '0.11'
       # A TSX nshm needs no Rust toolchain, and neither does this job: its TSX is
       # type checked where it runs, in an app that imports it.
       - name: Check and build the nshm in an app
@@ -67,34 +85,3 @@ jobs:
           EOF
           nsh check
           nsh build
-
-  playground:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # The app in the repository, from the clean checkout it is committed in.
-      - name: Check and build the playground
-        run: |
-          cd playground
-          nsh check
-          nsh build
-
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install nsh
-        run: |
-          curl -fsSL https://nsh.dev/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # The suite is a TSX app of its own that imports this nshm by path (tests/nsh.json and tests/nsh.lock
-      # pin ".."): type checked where it runs, with no Rust toolchain and nothing to build. Headless, it mounts
-      # every corpus icon and executes native Path2D on each path; the pixel checks wait for a target that draws.
-      - name: Check and test
-        run: |
-          nsh check tests
-          nsh test tests

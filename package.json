@@ -2,12 +2,21 @@
   "name": "nsh-icon-lite",
   "type": "module",
   "version": "0.1.0",
+  "private": true,
   "description": "SVG icons for NSH apps, drawn by a Canvas from the SVG itself with an Image fallback: a pure TSX nshm with no Rust",
   "author": "Teages",
   "license": "MIT",
+  "homepage": "https://github.com/Teages/nsh-icon-lite#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Teages/nsh-icon-lite.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Teages/nsh-icon-lite/issues"
+  },
   "scripts": {
     "prepare": "nsh check playground && nsh check tests",
-    "lint": "eslint",
+    "lint": "eslint && node --test .github/release/*.test.ts",
     "fmt": "eslint --fix",
     "check": "nsh check playground && nsh check tests",
     "build": "cd playground && nsh build",

@@ -18,7 +18,10 @@ Development guide for `nsh-icon-lite` — a pure-TSX, Git-only [nshm](https://ns
   - `tests/parser.test.tsx`, `tests/fallback.test.tsx`, `tests/icon.test.tsx`, `tests/playground.test.tsx`
   - `tests/corpus-common.test.tsx` — 55 real common icons across 9 sets (`tests/fixtures/corpus-common.ts`, `tests/fixtures/CorpusApp.tsx`)
   - `tests/corpus-tricky.test.tsx`, `tests/corpus-tricky-real.test.tsx` — synthetic & real-world gnarly icons and pixel checks (`tests/fixtures/corpus-tricky*.ts`, `tests/fixtures/TrickyApp.tsx`, `tests/fixtures/TrickyPixelsApp.tsx`)
-- `.github/workflows/ci.yml` — zero-Rust CI (`lint`, `nshm` throwaway-app install check, `playground`, `tests`).
+- `.github/workflows/ci.yml` — zero-Rust CI (`lint`, `test` playground build + test suite, `nshm` throwaway-app install check).
+- `.github/workflows/release.yml` + `.github/release/` (`core.ts`, `core.test.ts`, `update-pr.ts`, `tag-release.ts`) — Draft `release/vX.Y.Z` PR release flow (see Releases below).
+- `.gitattributes` — marks all dev-only paths `export-ignore` so `git archive` (used by `nsh add github:Teages/nsh-icon-lite`) exports only `nsh.json`, `LICENSE`, and `src/`.
+- `renovate.json` — Renovate config (shared `local>Teages/renovate-config`, grouped `node`/`pnpm` rules).
 
 ## Invariants
 
@@ -41,7 +44,7 @@ Development guide for `nsh-icon-lite` — a pure-TSX, Git-only [nshm](https://ns
 
 ```sh
 pnpm install                   # runs `prepare`: nsh check playground && nsh check tests (needs `nsh` CLI)
-pnpm lint                      # ESLint (@antfu/eslint-config) across src, tests, playground, JSON, YAML, and Markdown code blocks
+pnpm lint                      # ESLint (@antfu/eslint-config) across src, tests, playground, JSON, YAML, and Markdown code blocks, plus `node --test .github/release/*.test.ts`
 pnpm fmt                       # ESLint autofix
 pnpm check                     # nsh check playground && nsh check tests
 pnpm build                     # cd playground && nsh build
@@ -60,6 +63,11 @@ Run only one `nsh` command per app directory (`playground/` or `tests/`) at a ti
 
 ## Lockfiles & Releases
 
+- `.gitattributes` marks every dev-only path `export-ignore`; `git archive` (used by `nsh add github:Teages/nsh-icon-lite`) exports only `nsh.json`, `LICENSE`, and `src/`. Add any new dev-only top-level path to `.gitattributes` as `export-ignore`.
 - Both `playground/` and `tests/` pin `{ "nsh-icon-lite": { "path": ".." } }` in `nsh.json` and `nsh.lock`. If either entry is edited or removed, regenerate it with `nsh add --path ..` inside that directory and commit `nsh.lock`.
 - Follow Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `ci:`, `chore:`).
-- For a release: bump `version` in `nsh.json` (and `package.json`), re-sync lockfiles if needed, verify `pnpm check`, `pnpm build`, `pnpm test`, `nsh test tests --target macos --headless`, and `pnpm lint`, then tag `vX.Y.Z` matching `nsh.json`.
+- Releases run from CI (`.github/workflows/release.yml`) — never tag or bump by hand:
+  - A push to `main` (or `workflow_dispatch`, with optional `prerelease` / `version` inputs) runs `.github/release/update-pr.ts`, which opens or updates a Draft `release/vX.Y.Z` PR bumping `nsh.json`. Write release notes above the `<!-- release:changelog:start -->` marker on that PR; anything above the marker survives updates and is published.
+  - Merging the `release/vX.Y.Z` PR runs `.github/release/tag-release.ts`, which tags `vX.Y.Z` and publishes the GitHub Release from the PR notes + changelog.
+- Before merging any change: `pnpm check`, `pnpm build`, `pnpm test`, `nsh test tests --target macos --headless`, and `pnpm lint` must pass.
+- `.github/release/*.test.ts` covers the pure release logic (`core.ts`) and runs under both `node --test` and `pnpm lint`.

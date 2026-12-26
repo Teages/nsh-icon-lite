@@ -1,0 +1,21 @@
+# What `nsh add github:Teages/nsh-icon-lite` installs is the git archive of a tag
+# (`git archive` honours `export-ignore`): the nshm is the repository root, its
+# code is `src/`, and everything else here is development-only.
+/.agents export-ignore
+/.github export-ignore
+/playground export-ignore
+/tests export-ignore
+
+/.editorconfig export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/AGENTS.md export-ignore
+/README.md export-ignore
+
+/package.json export-ignore
+/eslint.config.js export-ignore
+/pnpm-lock.yaml export-ignore
+/renovate.json export-ignore
+/skills-lock.json export-ignore
+/tsconfig.json export-ignore
+/.vscode export-ignore
