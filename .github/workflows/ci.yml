@@ -21,7 +21,7 @@ jobs:
       # `pnpm install` runs `prepare`, which is `nsh check playground && nsh check tests`.
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: '0.11'
+          version: '0.12'
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 12.26.0
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: '0.11'
+          version: '0.12'
       # The app in the repository, from the clean checkout it is committed in.
       - run: nsh check playground
       - run: cd playground && nsh build
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: native-shell/setup-nsh@1c198b17b9d7af36855917cf8c1934652c70e54c # v1
         with:
-          version: '0.11'
+          version: '0.12'
       # A TSX nshm needs no Rust toolchain, and neither does this job: its TSX is
       # type checked where it runs, in an app that imports it.
       - name: Check and build the nshm in an app

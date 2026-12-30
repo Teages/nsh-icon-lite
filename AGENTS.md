@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Development guide for `nsh-icon-lite` — a pure-TSX, Git-only [nshm](https://nsh.dev/docs/nshm#a-tsx-nshm) exported from `src/index.tsx` via root `nsh.json` (`"nsh": ">=0.11"`).
+Development guide for `nsh-icon-lite` — a pure-TSX, Git-only [nshm](https://nsh.dev/docs/nshm#a-tsx-nshm) exported from `src/index.tsx` via root `nsh.json` (`"nsh": ">=0.12"`).
 
 ## Layout
 
