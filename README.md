@@ -2,7 +2,7 @@
 
 A pure-TSX alternative to [`native-shell/nsh-icon`](https://github.com/native-shell/nsh-icon) for using SVG icons in [Native Shell (NSH)](https://nsh.dev) apps without a Rust toolchain.
 
-`<Icon>` draws standard SVG shapes as vectors on `<Canvas>` (`Path2D`) with native `currentColor` inheritance, and falls back to `<Image>` for complex SVGs (gradients, masks, filters, text). Requires NSH `>= 0.11`.
+`<Icon>` draws standard SVG shapes as vectors on `<Canvas>` (`Path2D`) with native `currentColor` inheritance, and falls back to `<Image>` for complex SVGs (gradients, masks, filters, text). Requires NSH `>= 0.12`.
 
 ## Install
 
